@@ -1,11 +1,11 @@
-# vulkan_font_engine (src_VulkanFontEngine) — the engine library and its shaders.
+# vulkan_font_engine (src-vulkan-font-engine) — the engine library and its shaders.
 #
 # Apps may either add `core/` (add_subdirectory) and link `font_core` (CPU) and/or
 # `font_gpu` (Vulkan) by name, or add this folder (it also compiles the Slang shaders to
 # SPIR-V when slangc is available). The tests, tools and the documentation live in the
-# sibling repositories test_VulkanFontEngine and doc_VulkanFontEngine:
+# sibling repositories test-vulkan-font-engine and doc-vulkan-font-engine:
 #
-#   cmake -S ../test_VulkanFontEngine -B build && cmake --build build && ctest --test-dir build
+#   cmake -S ../test-vulkan-font-engine -B build && cmake --build build && ctest --test-dir build
 cmake_minimum_required(VERSION 3.20)
 project(vulkan_font_engine LANGUAGES C CXX)
 
