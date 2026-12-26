@@ -18,7 +18,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
-# This tool lives in src-vulkan-font-engine (apps build it at configure time with
+# This tool lives in src_VulkanFontEngine (apps build it at configure time with
 # ExternalProject_Add(SOURCE_DIR <engine>/tools/min_text_size)): the engine is two folders up and
 # FreeType is the engine's third_party/freetype submodule (host tool only, never linked into font_core/font_gpu).
 get_filename_component(ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)

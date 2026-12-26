@@ -1,4 +1,4 @@
-// Probe of exact_parity.slang for the test (test-vulkan-font-engine/tools/exact_proto/exact_parity_test.cc): not part of
+// Probe of exact_parity.slang for the test (test_VulkanFontEngine/tools/exact_proto/exact_parity_test.cc): not part of
 // the engine's pipeline. mode 0: out = divRN(in[2i], in[2i+1]); mode 1: out = divSmall(uint(in[2i]), uint(in[2i+1]));
 // mode 2: out = stepsForParity(in[i], 1024, 1/2048) as a float.
 #define VFE_EXACT_PARITY 1

@@ -2,8 +2,8 @@
 // exactly, on a GPU whose own float division and square root are not correctly rounded and whose fma may not be fused.
 // Measured on an Intel UHD (Mesa) and an NVIDIA RTX 3050: the hardware division differs from the CPU in 20-30 % of the
 // operand pairs and its sqrt by one ulp in 17 %. Needs 64-bit integers (shaderInt64); a host without them gets the
-// legacy kernels. The step count and the divisions are proved in test-vulkan-font-engine/lean/FontProofs.lean and checked
-// against the CPU on both GPUs by test-vulkan-font-engine/tools/exact_proto/exact_parity_test.cc.
+// legacy kernels. The step count and the divisions are proved in test_VulkanFontEngine/lean/FontProofs.lean and checked
+// against the CPU on both GPUs by test_VulkanFontEngine/tools/exact_proto/exact_parity_test.cc.
 #pragma once
 
 // float(e) / float(n), correctly rounded, for 1 <= e <= n <= 1024.
@@ -32,7 +32,7 @@ bool sqrtLE(float x, uint k) {
 // rounded (it differs from the CPU in about 20 % of random operand pairs on the two GPUs measured), which is the one
 // place the accumulation stage can differ from the CPU model's float result. Zero, subnormal, infinite and NaN
 // operands, and results below 2^-125 or above 2^127, take the hardware division. Exact on 6.9 million random normal
-// pairs on both GPUs (test-vulkan-font-engine/tools/exact_proto/exact_parity_test.cc). Needs 64-bit integers.
+// pairs on both GPUs (test_VulkanFontEngine/tools/exact_proto/exact_parity_test.cc). Needs 64-bit integers.
 float divRN(float a, float b) {
   const uint ua = asuint(a), ub = asuint(b);
   const uint ea = (ua >> 23) & 255u, eb = (ub >> 23) & 255u;

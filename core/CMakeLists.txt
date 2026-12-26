@@ -3,7 +3,7 @@
 # AssetReader seam (asset_reader.hh), never AAssetManager directly.
 
 # FreeType is NOT part of the product (T9): it is only the test oracle, and lives in the
-# test-vulkan-font-engine repository. This repository contains no tests and no third-party code.
+# test_VulkanFontEngine repository. This repository contains no tests and no third-party code.
 
 # ── Targets ──────────────────────────────────────────────────────────────────
 #

@@ -1,4 +1,4 @@
-# VfeVkCompute.cmake — finds the program's ONE vk_compute (doc-vulkan-font-engine/00_LEER_PRIMERO_vk_compute.tex).
+# VfeVkCompute.cmake — finds the program's ONE vk_compute (doc_VulkanFontEngine/00_LEER_PRIMERO_vk_compute.tex).
 #
 #   vfe_use_vk_compute(<out_var>)
 #
@@ -6,7 +6,7 @@
 # no vk_compute (the exact-coverage code then runs on the CPU). Rules:
 #
 #   * vk_compute lives ONCE per program, in a folder next to the engine
-#     (`<engine>/../src-vulkan-compute-engine`, or the older name `<engine>/../vk_compute` when that is the one that exists, or wherever -DVFE_VKC_DIR points), or it was
+#     (`<engine>/../src_VkCompute`, or the older name `<engine>/../vk_compute` when that is the one that exists, or wherever -DVFE_VKC_DIR points), or it was
 #     already added by the program (`add_subdirectory(.../vk_compute)` before the
 #     engine). The engine never contains a copy.
 #   * A copy inside the engine tree  -> FATAL_ERROR (names the path).
@@ -17,7 +17,7 @@
 # VkDevice and hands it to the engine with vkc::import_device.
 include_guard(GLOBAL)
 
-set(VFE_VKC_DIR "" CACHE PATH "Folder of the program's single vk_compute (default: ../src-vulkan-compute-engine next to the engine; ../vk_compute if only that exists)")
+set(VFE_VKC_DIR "" CACHE PATH "Folder of the program's single vk_compute (default: ../src_VkCompute next to the engine; ../vk_compute if only that exists)")
 option(VFE_REQUIRE_GPU "Fail configuring if vk_compute is not available (default: warn and use the CPU)" OFF)
 
 function(_vfe_realpath out path)
@@ -34,13 +34,13 @@ function(vfe_use_vk_compute out_var)
   get_filename_component(_engine "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/.." REALPATH)
 
   # 1. a copy inside the engine: never allowed.
-  foreach(_rel vk_compute src-vulkan-compute-engine third_party/vk_compute third_party/src-vulkan-compute-engine external/vk_compute)
+  foreach(_rel vk_compute src_VkCompute third_party/vk_compute third_party/src_VkCompute external/vk_compute)
     if(EXISTS "${_engine}/${_rel}/CMakeLists.txt")
       message(FATAL_ERROR
         "vulkan_font_engine: found a copy of vk_compute INSIDE the engine: ${_engine}/${_rel}\n"
         "vk_compute must exist ONCE per program, as a sibling folder (framework/vk_compute next to "
         "framework/vulkan_font_engine), never inside the engine. Delete this copy and use the sibling "
-        "(see doc-vulkan-font-engine/00_LEER_PRIMERO_vk_compute.tex).")
+        "(see doc_VulkanFontEngine/00_LEER_PRIMERO_vk_compute.tex).")
     endif()
   endforeach()
 
@@ -53,7 +53,7 @@ function(vfe_use_vk_compute out_var)
   if(VFE_VKC_DIR)
     set(_wanted_raw "${VFE_VKC_DIR}")
   else()
-    set(_wanted_raw "${_engine}/../src-vulkan-compute-engine")
+    set(_wanted_raw "${_engine}/../src_VkCompute")
     if(NOT EXISTS "${_wanted_raw}/CMakeLists.txt" AND EXISTS "${_engine}/../vk_compute/CMakeLists.txt")
       set(_wanted_raw "${_engine}/../vk_compute")  # the name before the split of vk_compute
     endif()
