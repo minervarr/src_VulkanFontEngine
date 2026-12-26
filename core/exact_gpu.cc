@@ -131,6 +131,7 @@ struct Rasterizer::Gpu {
     v.storage_buffers = 8;
     v.precision = vkc::Precision::Strict;  // compiled with -fp-mode precise: no fused multiply-add
     v.local_size[0] = 64;
+    if ((std::string(name) == "exact_flatten" || std::string(name) == "exact_area") && dev->capabilities().int64) v.needs.int64 = true;  // the parity kernels
     set.variants.push_back(std::move(v));
     auto r = dev->create_kernel(set);
     if (!r.ok()) { if (why) *why = std::string(name) + ": " + r.status().message; return false; }
@@ -326,8 +327,11 @@ bool Rasterizer::initGpu(vkc::Device* device, AssetReader& assets, std::string* 
   auto g = std::make_unique<Gpu>();
   g->dev = device;
   g->bda = device->capabilities().buffer_device_address;
-  if (!Gpu::load(assets, "shaders/exact_flatten_vkc.spv", g->flatSpv, why) ||
-      !Gpu::load(assets, "shaders/exact_area_vkc.spv", g->areaSpv, why) ||
+  // The flatten kernel that equals the CPU model bit for bit needs 64-bit integers; without them the legacy kernel
+  // (the GPU's own division and square root) is used and the edges can differ from the CPU's in the last bits.
+  const char* flatName = device->capabilities().int64 ? "shaders/exact_flatten_vkc.spv" : "shaders/exact_flatten_vkc_legacy.spv";
+  if (!Gpu::load(assets, flatName, g->flatSpv, why) ||
+      !Gpu::load(assets, device->capabilities().int64 ? "shaders/exact_area_vkc.spv" : "shaders/exact_area_vkc_legacy.spv", g->areaSpv, why) ||
       !Gpu::load(assets, "shaders/exact_resolve_vkc.spv", g->resolveSpv, why))
     return false;
   if (!g->makeKernel("exact_flatten", g->flatSpv, g->kFlatten, why) || !g->makeKernel("exact_area", g->areaSpv, g->kArea, why) ||

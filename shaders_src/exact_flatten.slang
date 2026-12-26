@@ -43,11 +43,16 @@ struct CellDescV { uint w; uint h; uint accOff; uint covOff; uint segBase; uint 
 #endif
 static const float kTol = 1.0 / float(VFE_EXACT_TOL_DENOM);
 
+#ifdef VFE_EXACT_PARITY
+#include "exact_parity.slang"
+int stepsFor(float d) { return stepsForParity(d, VFE_EXACT_MAX_STEPS, kTol); }
+#else
 int stepsFor(float d) {
   if (d <= 0.0) return 1;
   int n = int(ceil(sqrt(d / kTol)));
   return clamp(n, 1, VFE_EXACT_MAX_STEPS);
 }
+#endif
 
 float vlen(float x, float y) { return sqrt(x * x + y * y); }
 
@@ -97,7 +102,11 @@ void main(uint3 tid : SV_DispatchThreadID) {
     if (kind == 0) {
       nx = X[1]; ny = Y[1];
     } else {
+#ifdef VFE_EXACT_PARITY
+      const float t = divSmall(uint(e), uint(n)), u = 1.0 - t;
+#else
       const float t = float(e) / float(n), u = 1.0 - t;
+#endif
       if (kind == 1) {
         nx = u * u * X[0] + 2 * u * t * X[1] + t * t * X[2];
         ny = u * u * Y[0] + 2 * u * t * Y[1] + t * t * Y[2];

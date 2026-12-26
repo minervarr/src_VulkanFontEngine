@@ -28,7 +28,7 @@ if(VFE_BUILD_SHADERS)
         set(VFE_SLANG_EXTRA_FLAGS -fp-mode precise)
         vfe_compile_slang(vfe_shaders_exact ${CMAKE_BINARY_DIR}/shaders ${CMAKE_CURRENT_SOURCE_DIR}/shaders_src
                           exact_flatten exact_finalize exact_area
-                          exact_flatten_vkc exact_area_vkc exact_resolve_vkc exact_probe_bda)
+                          exact_flatten_vkc exact_flatten_vkc_legacy exact_area_vkc exact_area_vkc_legacy exact_resolve_vkc exact_probe_bda exact_parity_probe)
         unset(VFE_SLANG_EXTRA_FLAGS)
     else()
         message(STATUS "vfe: slangc not found, shaders not built (set VFE_SLANGC or VULKAN_SDK)")

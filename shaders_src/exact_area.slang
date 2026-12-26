@@ -57,8 +57,16 @@ void addFixed(uint rowBase, int xi, int w, float v) {
   InterlockedAdd(acc[rowBase + uint(xi)], q, prev);
 }
 
+#ifdef VFE_EXACT_PARITY
+#include "exact_parity.slang"
+#define VFE_DIV(a, b) divRN(a, b)
+#else
+#define VFE_DIV(a, b) ((a) / (b))
+#endif
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
+
 void main(uint3 tid : SV_DispatchThreadID) {
   const uint i = tid.x;
 #ifdef VFE_VKC_LAYOUT
@@ -89,7 +97,7 @@ void main(uint3 tid : SV_DispatchThreadID) {
   }
 
   const int stride = w + 1;
-  const float dxdy = (p1x - p0x) / (p1y - p0y);
+  const float dxdy = VFE_DIV(p1x - p0x, p1y - p0y);
 
   int yi = int(floor(p0y));
   const int yEnd = int(ceil(p1y));
@@ -127,7 +135,7 @@ void main(uint3 tid : SV_DispatchThreadID) {
       addFixed(rowBase, x0i,     w, d - d * xmf);
       addFixed(rowBase, x0i + 1, w, d * xmf);
     } else {
-      const float s   = 1.0 / (x1 - x0);
+      const float s   = VFE_DIV(1.0, x1 - x0);
       const float x0f = x0 - x0floor;
       const float a0  = 0.5 * s * (1.0 - x0f) * (1.0 - x0f);
       const float x1f = x1 - x1ceil + 1.0;
