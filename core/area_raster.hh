@@ -75,6 +75,12 @@ inline constexpr int areaAccStride(int w) { return w + 1; }
 inline int areaFloorI(float v) { const int i = (int)v; return (float)i > v ? i - 1 : i; }
 inline int areaCeilI(float v)  { const int i = (int)v; return (float)i < v ? i + 1 : i; }
 
+// A float contribution as the signed fixed-point integer it deposits: rounded half away from zero (see `add` below).
+inline int32_t areaQuant(float v) {
+  const float f = v * kAreaScale;
+  return (int32_t)(f < 0.0f ? f - 0.5f : f + 0.5f);
+}
+
 // ── Accumulate one edge ─────────────────────────────────────────────────────
 //
 // `acc` is areaAccStride(w) * h int32 cells. Callers zero it once, then call
@@ -155,8 +161,7 @@ inline void areaAccumulateEdge(int32_t* acc, int w, int h, const AreaEdge& e) {
       // cancelling. Measured against FreeType it showed up as coverage that
       // was ALWAYS low, by up to 54/255 on a densely-flattened glyph, and it
       // got worse the finer the curves were subdivided.
-      const float f = v * kAreaScale;
-      row[xi] += (int32_t)(f < 0.0f ? f - 0.5f : f + 0.5f);
+      row[xi] += areaQuant(v);
     };
 
     if (x1i <= x0i + 1) {
@@ -180,7 +185,12 @@ inline void areaAccumulateEdge(int32_t* acc, int w, int h, const AreaEdge& e) {
       } else {
         const float a1 = s * (1.5f - x0f);
         add(x0i + 1, d * (a1 - a0));
-        for (int xi = x0i + 2; xi < x1i - 1; ++xi) add(xi, d * s);
+        // Every column in between takes the same slice, so it quantizes to the same integer: compute it once.
+        // x0i >= 0 and x1i <= w here, so these columns are always inside the row.
+        if (x0i + 2 < x1i - 1) {
+          const int32_t q = areaQuant(d * s);
+          for (int xi = x0i + 2; xi < x1i - 1; ++xi) row[xi] += q;
+        }
         const float a2 = a1 + (float)(x1i - x0i - 3) * s;
         add(x1i - 1, d * (1.0f - a2 - am));
       }
