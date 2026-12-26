@@ -1,0 +1,38 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}\usepackage{lmodern}\usepackage[margin=2.2cm]{geometry}\usepackage{enumitem}
+\newcommand{\code}[1]{\texttt{#1}}
+\title{src\_VulkanFontEngine --- ESSENCE}\author{VulkanFontEngine}\date{2026-12-26}
+\begin{document}\maketitle
+\section*{What this repository is}
+\code{vulkan\_font\_engine}: a first-party font and text engine (C++17), faithful to the OTF/TTF files, with an optional GPU path on Vulkan. Three static libraries: \code{font\_core} (CPU only, no Vulkan, nothing third-party: \code{sfnt}, glyph outlines glyf/CFF, variations, GSUB/GPOS shaper, kerning, glyph rasterizer, \code{RasterFont}, \code{OutlineCache}), \code{font\_gpu} (Vulkan: \code{gpu\_util} and \code{GlyphBaker}) and \code{font\_exact} (exact glyph coverage for any matrix; GPU half on \code{vk\_compute}, same algorithm on the CPU as fallback; built only when something links it). The whole repository is the essential part: the sources are at the root, there is no \code{core/} wrapper folder.
+
+\section*{What is inside (essential)}
+\begin{itemize}[nosep]
+\item Root \code{*.cc}, \code{*.hh}: the engine sources (listed by \code{CMakeLists.txt}; header-only helpers such as \code{area\_raster.hh}, \code{exact\_cov.hh}, \code{shelf\_packer.hh}, \code{wide\_math.hh}). Platform needs go through one seam, \code{asset\_reader.hh}; the engine never creates a Vulkan instance, device or swapchain (the host does, and hands the device over with \code{vkc::import\_device}).
+\item \code{shaders\_src/*.slang}: the Slang shaders (glyph baking, exact coverage, text pipeline).
+\item \code{cmake/VfeShaders.cmake}: \code{vfe\_compile\_slang()}, which an application also uses to compile the shaders it embeds. \code{cmake/VfeVkCompute.cmake}: finds the program's \emph{single} copy of vk\_compute (rules below).
+\item \code{CMakeLists.txt}: configures standalone and exports \code{font\_core}, \code{font\_gpu}, \code{font\_exact}. \code{LICENSE}: AGPL-3.0.
+\end{itemize}
+
+\section*{What is deliberately outside, and why}
+\begin{itemize}[nosep]
+\item Tests, benchmarks, prototypes, the \code{min\_text\_size} generator and the test fonts: \code{test\_VulkanFontEngine}. FreeType (the submodule \code{third\_party/freetype}) is used only as a test oracle and by that generator; the product never links it, so it moved to \code{test\_VulkanFontEngine} (it is not a bundled library of the engine).
+\item Manual, Lean proofs, baselines, decision log, the recipe to build the \code{min\_text\_size} generator, \code{CLAUDE.md}: \code{doc\_VulkanFontEngine}.
+\item \code{vk\_compute} is NOT bundled and must never be copied inside this repository: it is the sibling \code{src\_VkCompute}, present once per program (a copy inside, or two different copies, is a configure error naming the paths).
+\item No platform repositories: the engine has no platform glue (window system, input and audio do not appear; asset loading is the \code{AssetReader} seam implemented by the host).
+\end{itemize}
+
+\section*{What a platform must provide}
+A C++17 compiler and CMake 3.20; for \code{font\_gpu} the Vulkan headers and loader (the NDK sysroot on Android); \code{slangc} (Vulkan SDK) to compile the shaders when building them; an \code{AssetReader} implementation to read font bytes where files are not plain paths (Android assets).
+
+\section*{How to embed}
+Add this repository as a submodule named \code{src\_VulkanFontEngine} and call \code{add\_subdirectory(src\_VulkanFontEngine)}; link \code{font\_core} and/or \code{font\_gpu} (and \code{font\_exact} for exact text). As a subdirectory it builds neither shaders nor the vk\_compute link unless asked (\code{-DVFE\_BUILD\_SHADERS=ON}, \code{-DVFE\_WITH\_VKC=ON}); an application normally compiles the shaders itself from \code{src\_VulkanFontEngine/shaders\_src} with \code{vfe\_compile\_slang}. Put \code{src\_VkCompute} next to it or pass \code{-DVFE\_VKC\_DIR=...}. Working examples: \code{test\_VulkanFontEngine/tools}.
+
+\section*{Decisions}
+\begin{itemize}[nosep]
+\item \code{core/} flattened to the repository root (philosophy: no wrapper folder). Dependants that did \code{add\_subdirectory(\$\{FONT\_ENGINE\_DIR\}/core)} or include \code{\$\{FONT\_ENGINE\_DIR\}/core} must drop \code{/core}. The root \code{CMakeLists.txt} now merges the old root and the old \code{core/CMakeLists.txt}; \code{VFE\_STANDALONE}, \code{VFE\_BUILD\_SHADERS} and \code{VFE\_WITH\_VKC} default ON only when it is the top-level project; \code{test\_VulkanFontEngine} sets them ON explicitly.
+\item \code{tools/min\_text\_size} (host generator of \code{ui\_min\_text\_size.gen.h}) moved to \code{test\_VulkanFontEngine/tools/min\_text\_size}: it is a developer/build-time tool, runs on the build machine only (never cross-compiled; Android apps copy an already generated header, and two apps commit the generated header), the library \code{app\_shell} no longer needs the header (it takes the floor as a value), and the tool depends on FreeType, which the engine does not bundle. The recipe is in \code{doc\_VulkanFontEngine/MIN\_TEXT\_SIZE\_RECIPE.tex}. Undo: move the folder and the submodule back.
+\item FreeType submodule moved from here to \code{test\_VulkanFontEngine} (same commit \code{5336c0d}, same URL). The earlier author decision to keep it here was tied to the tool living here.
+\item \code{VfeVkCompute.cmake} already looks for \code{../src\_VkCompute} first; it still accepts the old name \code{../vk\_compute} when only that exists, so unrefactored consumers keep working (remove once none remain).
+\end{itemize}
+\end{document}

@@ -9,3 +9,4 @@ compile_commands.json
 *.d
 *.so
 .DS_Store
+.clangd
