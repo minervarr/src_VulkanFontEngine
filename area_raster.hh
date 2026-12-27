@@ -262,6 +262,10 @@ inline void areaResolveRow16(const int32_t* accRow, uint16_t* out, int w) {
   }
 }
 
+// Defined in area_simd.hh (included at the end of this file): the same resolve, run-time dispatched to AVX-512/AVX2/NEON.
+inline void areaResolveRowAuto(const int32_t* accRow, uint8_t* out, int w);
+inline void areaResolveRow16Auto(const int32_t* accRow, uint16_t* out, int w);
+
 inline void areaRasterize16(const std::vector<AreaEdge>& edges, int w, int h,
                             std::vector<uint16_t>& cov, std::vector<int32_t>& acc) {
   if (w <= 0 || h <= 0) { cov.clear(); return; }
@@ -270,7 +274,7 @@ inline void areaRasterize16(const std::vector<AreaEdge>& edges, int w, int h,
   acc.assign((size_t)stride * h, 0);
   for (const AreaEdge& e : edges) areaAccumulateEdge(acc.data(), w, h, e);
   for (int y = 0; y < h; ++y)
-    areaResolveRow16(acc.data() + (size_t)y * stride, cov.data() + (size_t)y * w, w);
+    areaResolveRow16Auto(acc.data() + (size_t)y * stride, cov.data() + (size_t)y * w, w);
 }
 
 // ── The whole thing, for a caller that just wants a cell ────────────────────
@@ -286,7 +290,7 @@ inline void areaRasterize(const std::vector<AreaEdge>& edges, int w, int h,
   acc.assign((size_t)stride * h, 0);
   for (const AreaEdge& e : edges) areaAccumulateEdge(acc.data(), w, h, e);
   for (int y = 0; y < h; ++y)
-    areaResolveRow(acc.data() + (size_t)y * stride, cov.data() + (size_t)y * w, w);
+    areaResolveRowAuto(acc.data() + (size_t)y * stride, cov.data() + (size_t)y * w, w);
 }
 
 inline void areaRasterize(const std::vector<AreaEdge>& edges, int w, int h,
@@ -296,3 +300,5 @@ inline void areaRasterize(const std::vector<AreaEdge>& edges, int w, int h,
 }
 
 }  // namespace vfe
+
+#include "area_simd.hh"
