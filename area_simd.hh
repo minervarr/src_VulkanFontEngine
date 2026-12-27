@@ -177,12 +177,13 @@ VFE_AVX512 inline void resolve16_avx512(const int32_t* a, uint16_t* out, int w) 
 #endif  // VFE_AREA_X86
 
 #if VFE_AREA_NEON
-inline int32x4_t prefix4(int32x4_t x, int32x4_t carry, int32x4_t& next) {
+// Inclusive prefix sum of 4 lanes WITHOUT the carry; `total` is its last lane in every lane. The carry is added by the
+// caller, so the only loop-carried dependency is one vector add per 4 pixels.
+inline int32x4_t prefix4(int32x4_t x, int32x4_t& total) {
   const int32x4_t z = vdupq_n_s32(0);
   x = vaddq_s32(x, vextq_s32(z, x, 3));
   x = vaddq_s32(x, vextq_s32(z, x, 2));
-  x = vaddq_s32(x, carry);
-  next = vdupq_laneq_s32(x, 3);
+  total = vdupq_laneq_s32(x, 3);
   return x;
 }
 inline uint32x4_t cov8_neon(int32x4_t s) {
@@ -190,11 +191,10 @@ inline uint32x4_t cov8_neon(int32x4_t s) {
   return vminq_u32(vshrq_n_u32(vaddq_u32(vmulq_n_u32(v, 255), vdupq_n_u32(1 << 15)), 16), vdupq_n_u32(255));
 }
 inline uint32x4_t cov16_neon(int32x4_t s) {
-  const uint32x4_t v = vreinterpretq_u32_s32(vabsq_s32(s));
-  const uint64x2_t r = vdupq_n_u64(1 << 15);
-  const uint64x2_t lo = vshrq_n_u64(vaddq_u64(vmull_n_u32(vget_low_u32(v), 65535), r), 16);
-  const uint64x2_t hi = vshrq_n_u64(vaddq_u64(vmull_n_u32(vget_high_u32(v), 65535), r), 16);
-  return vminq_u32(vcombine_u32(vmovn_u64(lo), vmovn_u64(hi)), vdupq_n_u32(65535));
+  // (v*65535 + 2^15) >> 16 == v + ((2^15 - v) >> 16) with an arithmetic shift: exact, and 32-bit only (no 64-bit product).
+  const int32x4_t v = vabsq_s32(s);
+  const int32x4_t k = vaddq_s32(v, vshrq_n_s32(vsubq_s32(vdupq_n_s32(1 << 15), v), 16));
+  return vminq_u32(vreinterpretq_u32_s32(k), vdupq_n_u32(65535));
 }
 inline void resolve8_neon(const int32_t* a, uint8_t* out, int w) {
   int x = 0;
@@ -207,9 +207,11 @@ inline void resolve8_neon(const int32_t* a, uint8_t* out, int w) {
       vst1q_u8(out + x, vdupq_n_u8((uint8_t)vgetq_lane_u32(cov8_neon(carry), 0)));
       continue;
     }
-    int32x4_t c1, c2, c3, c4;
-    const int32x4_t s0 = prefix4(v0, carry, c1), s1 = prefix4(v1, c1, c2), s2 = prefix4(v2, c2, c3), s3 = prefix4(v3, c3, c4);
-    carry = c4;
+    int32x4_t t0, t1, t2, t3;
+    const int32x4_t p0 = prefix4(v0, t0), p1 = prefix4(v1, t1), p2 = prefix4(v2, t2), p3 = prefix4(v3, t3);
+    const int32x4_t c1 = vaddq_s32(carry, t0), c2 = vaddq_s32(c1, t1), c3 = vaddq_s32(c2, t2);
+    const int32x4_t s0 = vaddq_s32(p0, carry), s1 = vaddq_s32(p1, c1), s2 = vaddq_s32(p2, c2), s3 = vaddq_s32(p3, c3);
+    carry = vaddq_s32(c3, t3);
     const uint16x8_t lo = vcombine_u16(vmovn_u32(cov8_neon(s0)), vmovn_u32(cov8_neon(s1)));
     const uint16x8_t hi = vcombine_u16(vmovn_u32(cov8_neon(s2)), vmovn_u32(cov8_neon(s3)));
     vst1q_u8(out + x, vcombine_u8(vmovn_u16(lo), vmovn_u16(hi)));
@@ -226,9 +228,16 @@ inline void resolve16_neon(const int32_t* a, uint16_t* out, int w) {
   int x = 0;
   int32x4_t carry = vdupq_n_s32(0);
   for (; x + 8 <= w; x += 8) {
-    int32x4_t c1, c2;
-    const int32x4_t s0 = prefix4(vld1q_s32(a + x), carry, c1), s1 = prefix4(vld1q_s32(a + x + 4), c1, c2);
-    carry = c2;
+    const int32x4_t v0 = vld1q_s32(a + x), v1 = vld1q_s32(a + x + 4);
+    if (vmaxvq_u32(vreinterpretq_u32_s32(vorrq_s32(v0, v1))) == 0) {   // no deltas: the coverage of the running sum repeats
+      vst1q_u16(out + x, vdupq_n_u16((uint16_t)vgetq_lane_u32(cov16_neon(carry), 0)));
+      continue;
+    }
+    int32x4_t t0, t1;
+    const int32x4_t p0 = prefix4(v0, t0), p1 = prefix4(v1, t1);
+    const int32x4_t c1 = vaddq_s32(carry, t0);
+    const int32x4_t s0 = vaddq_s32(p0, carry), s1 = vaddq_s32(p1, c1);
+    carry = vaddq_s32(c1, t1);
     vst1q_u16(out + x, vcombine_u16(vmovn_u32(cov16_neon(s0)), vmovn_u32(cov16_neon(s1))));
   }
   int32_t sum = vgetq_lane_s32(carry, 0);
