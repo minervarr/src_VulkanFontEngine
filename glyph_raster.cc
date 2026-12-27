@@ -416,6 +416,7 @@ bool RasterFace::outlinePhases(uint32_t cp, int sizePx, OutlineGlyph* out,
   // phaseOffset26_6(p) precisely — phase p's outline here is the same integer
   // coordinates outline(cp, sizePx, ., p) produces.
   int32_t applied = 0;
+  int overlap = -1;   // decided by the first phase, see emitOutline
   for (uint32_t p = 0; p < nPhases; ++p) {
     const int32_t want = phaseOffset26_6(p);
     if (want != applied) {
@@ -423,12 +424,12 @@ bool RasterFace::outlinePhases(uint32_t cp, int sizePx, OutlineGlyph* out,
       applied = want;
     }
     out[p].advance = advance;   // phase-independent, by definition
-    if (!emitOutline(ol, out[p])) return false;
+    if (!emitOutline(ol, out[p], &overlap)) return false;
   }
   return true;
 }
 
-bool RasterFace::emitOutline(const sfnt::Outline& ol, OutlineGlyph& out) {
+bool RasterFace::emitOutline(const sfnt::Outline& ol, OutlineGlyph& out, int* overlap) {
   // The cell, grid-fitted the way FreeType's rasterizer does: the bitmap
   // covers whole pixels from floor(min) to ceil(max) of the control box (every
   // point, control points included — FT_Outline_Get_CBox).
@@ -475,14 +476,15 @@ bool RasterFace::emitOutline(const sfnt::Outline& ol, OutlineGlyph& out) {
   ctx.closeContour();   // the last contour gets no trailing move_to
   // Overlapping contours (common in variable fonts): the area accumulator would count the shared part twice.
   // Only glyphs where an overlap is found are touched; the rest keep their edges byte for byte.
-  if (vfe::rasterTuning().unionOverlaps) {
+  if (vfe::rasterTuning().unionOverlaps && !(overlap && *overlap == 0)) {
     std::vector<vfe::AreaEdge> merged;
     // The coarse filter subsamples the uniform flattening, whose deviation is known; the adaptive candidate
     // has no such structure, so it goes straight to the exact test.
     const float tol = vfe::rasterTuning().flatTol;
     const float pad = (float)(vfe::kUnionCoarseStride * vfe::kUnionCoarseStride + 1) * tol + 1e-3f;
-    if (vfe::areaUnionEdges(out.edges, vfe::rasterTuning().adaptive ? std::vector<uint32_t>() : segStarts, pad, merged))
-      out.edges.swap(merged);
+    const bool overlaps = vfe::areaUnionEdges(out.edges, vfe::rasterTuning().adaptive ? std::vector<uint32_t>() : segStarts, pad, merged);
+    if (overlaps) out.edges.swap(merged);
+    if (overlap && *overlap < 0) *overlap = overlaps ? 1 : 0;
   }
   return true;
 }

@@ -182,7 +182,10 @@ class RasterFace {
 
  private:
   // Grid-fit a loaded, already-shifted outline and flatten it.
-  static bool emitOutline(const sfnt::Outline& ol, OutlineGlyph& out);
+  // `overlap`: nullptr = detect on this outline. Else a per-glyph memo shared by the phases of one glyph (-1 unknown, 0 none,
+  // 1 overlaps): whether contours overlap does not depend on the sub-pixel phase (the outline is only translated), so
+  // the first phase decides it and an overlap-free glyph skips the detection on the other phases.
+  static bool emitOutline(const sfnt::Outline& ol, OutlineGlyph& out, int* overlap = nullptr);
   bool loadScaled(uint32_t cp, int sizePx, sfnt::Outline& ol, float& advance) const;
   bool fontUnitMetrics(int& asc, int& desc, int& height) const;
 
