@@ -86,7 +86,7 @@ bool counts(const std::vector<Sample>& seq, size_t i, double unit) {
 
 std::optional<MinFeature> thinnestFeature(const vfe::sfnt::Outline& outline, unsigned unitsPerEm) {
     const double unit = unitsPerEm / 1000.0, step = 2 * unit, buried = 0.05 * unit;
-    const double headOn = std::sin(25 * M_PI / 180), tipCos = std::cos(150 * M_PI / 180);
+    const double headOn = std::sin(25 * std::acos(-1.0) / 180), tipCos = std::cos(150 * std::acos(-1.0) / 180);
 
     Flatten flat{0.05 * unit, {}, {0, 0}};
     if (!vfe::walkOutline(outline, flat)) return std::nullopt;
