@@ -1,11 +1,10 @@
 // exact_gpu.hh — exact glyph coverage for any affine matrix (T12): the T11
-// algorithm on vk_compute, with the same algorithm on the CPU as the fallback.
+// algorithm in Vulkan compute, with the same algorithm on the CPU as the fallback.
 //
-// vk_compute exists ONCE per program (docs/00): the host creates it (or imports
-// its own VkDevice with vkc::import_device) and hands the engine a vkc::Device.
-// This engine never creates a Vulkan instance or device, and never contains a
-// copy of vk_compute. Without a device (or in a build without vk_compute) every
-// call still works on the CPU model and `backend()` says so; nothing degrades
+// The engine needs nothing outside itself: the GPU half is plain Vulkan. The host
+// hands over its own device (VulkanHost); the engine never creates a Vulkan
+// instance or device. Without a device (or in a build without Vulkan) every call
+// still works on the CPU model and `backend()` says so; nothing degrades
 // silently. Bytes: CPU model == Sharp byte for byte; GPU within 1/255 of the CPU
 // model in a handful of pixels (docs/baseline/exact_proto_T11.txt).
 //
@@ -14,10 +13,10 @@
 //   rasterizeDevice()  GPU backend only: the bytes stay in device memory and the
 //                      caller gets a 64-bit device address (a consumer that can
 //                      read by address, e.g. a fragment shader with
-//                      PhysicalStorageBuffer pointers, needs no readback). vk_compute's
-//                      Buffer exposes no VkBuffer, only this address, which is why.
+//                      PhysicalStorageBuffer pointers, needs no readback).
 //
-// Not thread-safe: one Rasterizer per thread (or serialize calls).
+// Not thread-safe: one Rasterizer per thread (or serialize calls). The queue given
+// in VulkanHost is used by these calls: the host must not submit to it meanwhile.
 #pragma once
 
 #include "asset_reader.hh"
@@ -28,7 +27,10 @@
 #include <string>
 #include <vector>
 
-namespace vkc { class Device; }
+// The Vulkan handle types, declared here so that this header needs no vulkan.h.
+struct VkPhysicalDevice_T;
+struct VkDevice_T;
+struct VkQueue_T;
 
 namespace vfe::exact {
 
@@ -37,6 +39,18 @@ struct DeviceCoverage {
   size_t bytes = 0;
   struct CellRef { uint32_t offset, stride, w, h; };  // byte offset from `address`; rows `stride` bytes apart
   std::vector<CellRef> cells;
+};
+
+// The host's Vulkan objects. Vulkan cannot be asked which features a device was
+// created with, so the host states them: set a flag only when that feature was
+// enabled at vkCreateDevice.
+struct VulkanHost {
+  VkPhysicalDevice_T* physicalDevice = nullptr;
+  VkDevice_T* device = nullptr;
+  VkQueue_T* queue = nullptr;          // of a family with compute support
+  uint32_t queueFamily = 0;
+  bool shaderInt64 = false;            // VkPhysicalDeviceFeatures::shaderInt64
+  bool bufferDeviceAddress = false;    // VkPhysicalDeviceBufferDeviceAddressFeatures
 };
 
 class Rasterizer {
@@ -60,11 +74,11 @@ class Rasterizer {
   Rasterizer(const Rasterizer&) = delete;
   Rasterizer& operator=(const Rasterizer&) = delete;
 
-  // Use `device` (owned by the caller, the program's single vk_compute). Reads
-  // the compiled kernels (exact_*_vkc.spv) through `assets` under "shaders/".
-  // Returns false with `*why` and stays on the CPU when this build has no
-  // vk_compute, the device lacks something, or a kernel fails to load.
-  bool initGpu(vkc::Device* device, AssetReader& assets, std::string* why = nullptr);
+  // Use the host's device (it must outlive this object). Reads the compiled
+  // kernels (exact_*_vkc.spv) through `assets` under "shaders/". Returns false
+  // with `*why` and stays on the CPU when this build has no Vulkan, a handle is
+  // missing, a resource cannot be created or a kernel fails to load.
+  bool initGpu(const VulkanHost& host, AssetReader& assets, std::string* why = nullptr);
 
   Backend backend() const;
   bool deviceOutputAvailable() const;  // GPU backend and the device has buffer_device_address

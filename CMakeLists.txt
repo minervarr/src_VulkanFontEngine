@@ -4,8 +4,8 @@
 #
 # Embedding: add_subdirectory(<this folder>) and link `font_core` (CPU) and/or `font_gpu` (Vulkan) by name, or
 # compile the shaders yourself from shaders_src/ (cmake/VfeShaders.cmake: vfe_compile_slang). When this folder is
-# the top-level project (standalone) it also compiles the shaders (needs slangc) and enables vk_compute for
-# font_exact; as a subdirectory it does neither unless you ask (VFE_BUILD_SHADERS / VFE_WITH_VKC).
+# the top-level project (standalone) it also compiles the shaders (needs slangc); as a subdirectory it does not
+# unless you ask (VFE_BUILD_SHADERS).
 # Tests, tools and docs live in the sibling repositories test_VulkanFontEngine and doc_VulkanFontEngine:
 #
 #   cmake -S ../test_VulkanFontEngine -B build && cmake --build build && ctest --test-dir build
@@ -82,12 +82,10 @@ else()
 endif()
 
 # ── font_exact: exact glyph coverage for any matrix (T11/T12) ──────────────
-# The T11 algorithm on vk_compute, with the same algorithm on the CPU as the
-# fallback (core/exact_gpu.hh). Built only when something links it. The GPU half
-# needs the program's ONE vk_compute: enabled by default in the engine's own
-# build, opt-in for programs that add_subdirectory(core) with -DVFE_WITH_VKC=ON
-# (they keep control of what is added to their build). The engine never creates
-# a Vulkan device: the program imports its own with vkc::import_device.
+# The T11 algorithm in Vulkan compute, with the same algorithm on the CPU as the
+# fallback (exact_gpu.hh). Built only when something links it. Nothing outside
+# this repository is needed: the GPU half is plain Vulkan, on a device the program
+# hands over (the engine never creates one). Without Vulkan headers it is CPU only.
 add_library(font_exact STATIC EXCLUDE_FROM_ALL exact_gpu.cc)
 target_link_libraries(font_exact PUBLIC font_core)
 if(MSVC)
@@ -95,18 +93,16 @@ if(MSVC)
 else()
     target_compile_options(font_exact PRIVATE -O2)
 endif()
-if(VFE_STANDALONE)
-    set(_vfe_with_vkc_default ON)
+if(ANDROID)
+    target_sources(font_exact PRIVATE exact_vulkan.cc)
+    target_compile_definitions(font_exact PRIVATE VFE_EXACT_GPU=1)
+    target_link_libraries(font_exact PRIVATE font_gpu vulkan)
 else()
-    set(_vfe_with_vkc_default OFF)
-endif()
-option(VFE_WITH_VKC "font_exact uses vk_compute (the program's single copy) for the GPU path" ${_vfe_with_vkc_default})
-if(VFE_WITH_VKC AND NOT ANDROID)
-    include(${CMAKE_CURRENT_LIST_DIR}/cmake/VfeVkCompute.cmake)
-    vfe_use_vk_compute(_vfe_vkc_ok)
-    if(_vfe_vkc_ok)
-        target_link_libraries(font_exact PRIVATE vkc)
-        target_compile_definitions(font_exact PRIVATE VKC_AVAILABLE=1)
+    find_package(Vulkan)
+    if(Vulkan_FOUND)
+        target_sources(font_exact PRIVATE exact_vulkan.cc)
+        target_compile_definitions(font_exact PRIVATE VFE_EXACT_GPU=1)
+        target_link_libraries(font_exact PRIVATE font_gpu Vulkan::Vulkan)
     endif()
 endif()
 
