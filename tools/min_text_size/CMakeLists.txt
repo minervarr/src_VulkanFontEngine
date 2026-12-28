@@ -19,9 +19,11 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 get_filename_component(ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
-add_executable(min_text_size min_text_size.cc ${ENGINE_DIR}/glyph_raster.cc
+add_executable(min_text_size min_text_size.cc min_feature.cc ${ENGINE_DIR}/glyph_raster.cc
     ${ENGINE_DIR}/sfnt.cc ${ENGINE_DIR}/glyph_outline.cc ${ENGINE_DIR}/variation.cc ${ENGINE_DIR}/cff_outline.cc)
 target_include_directories(min_text_size PRIVATE ${ENGINE_DIR})
+find_package(Threads REQUIRED)
+target_link_libraries(min_text_size PRIVATE Threads::Threads)
 
 if(MSVC)
     target_compile_options(min_text_size PRIVATE /utf-8)

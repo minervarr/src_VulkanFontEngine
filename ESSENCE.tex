@@ -11,7 +11,7 @@
 \item Root \code{*.cc}, \code{*.hh}: the engine sources (listed by \code{CMakeLists.txt}; header-only helpers such as \code{area\_raster.hh}, \code{exact\_cov.hh}, \code{shelf\_packer.hh}, \code{wide\_math.hh}). Platform needs go through one seam, \code{asset\_reader.hh}; the engine never creates a Vulkan instance, device or swapchain (the host does, and hands the engine its handles as \code{vfe::exact::VulkanHost}).
 \item \code{shaders\_src/*.slang}: the Slang shaders (glyph baking, exact coverage, text pipeline).
 \item \code{cmake/VfeShaders.cmake}: \code{vfe\_compile\_slang()}, which an application also uses to compile the shaders it embeds.
-\item \code{tools/min\_text\_size}: the host generator of \code{ui\_min\_text\_size.gen.h}. Applications run it at configure time, so it is part of the essential code; it measures with the engine's own rasterizer.
+\item \code{tools/min\_text\_size}: the host generator of \code{ui\_min\_text\_size.gen.h}. Applications run it at configure time, so it is part of the essential code; it measures with the engine's own rasterizer. Its \code{--exact} mode measures on the curves instead (\code{min\_feature.cc}).
 \item \code{CMakeLists.txt}: configures standalone and exports \code{font\_core}, \code{font\_gpu}, \code{font\_exact}. \code{LICENSE}: AGPL-3.0.
 \end{itemize}
 

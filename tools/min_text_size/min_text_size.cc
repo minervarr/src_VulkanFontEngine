@@ -41,8 +41,14 @@
 //     pipeline the analysis uses, laid out left-to-right in one BMP, so you can
 //     see exactly what geometry the numbers come from.
 
+#include "min_feature.hh"
 #include "glyph_raster.hh"
 
+#include <atomic>
+#include <fstream>
+#include <iterator>
+#include <optional>
+#include <thread>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -305,7 +311,66 @@ int runDumpImage(const std::string& outPath, int rasterEmPx, const std::string& 
 
 }  // namespace
 
+// --exact: the size the SCREEN needs, in pixels per em, for the thinnest stroke or gap of any glyph
+// to cover one pixel (min_feature.hh). One number on stdout; which glyph decides it, on stderr.
+static int runExact(const std::string& path, bool listGlyphs) {
+  std::ifstream in(path, std::ios::binary);
+  const std::vector<uint8_t> data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  vfe::sfnt::Font font;
+  std::string err;
+  if (data.empty() || !vfe::sfnt::Font::parse(data.data(), data.size(), 0, font, &err)) {
+    std::fprintf(stderr, "%s: cannot read font %s\n", path.c_str(), err.c_str());
+    return 1;
+  }
+  const uint32_t count = font.numGlyphs();
+  std::vector<std::optional<MinFeature>> found(count);
+  std::atomic<uint32_t> next{0}, unreadable{0};
+  auto work = [&] {
+    vfe::sfnt::Outline outline;
+    for (uint32_t g; (g = next++) < count;) {
+      if (!vfe::sfnt::loadOutline(font, g, outline)) { ++unreadable; continue; }
+      found[g] = thinnestFeature(outline, font.unitsPerEm());
+    }
+  };
+  std::vector<std::thread> threads;
+  for (unsigned i = std::max(1u, std::thread::hardware_concurrency()); i > 0; --i) threads.emplace_back(work);
+  for (auto& t : threads) t.join();
+
+  if (listGlyphs) {  // one line per glyph: px/em, glyph, code point, what, where
+    std::vector<uint32_t> cp(count, 0);
+    for (uint32_t c = 0x10FFFF; c > 0; --c)
+      if (const uint32_t g = font.glyphForCodepoint(c); g && g < count) cp[g] = c;
+    for (uint32_t g = 0; g < count; ++g)
+      if (found[g])
+        std::printf("%.2f %u U+%04X %s %.0f,%.0f\n", font.unitsPerEm() / found[g]->width, g, cp[g],
+                    found[g]->gap ? "gap" : "stroke", found[g]->x, found[g]->y);
+    return 0;
+  }
+  uint32_t best = count;
+  for (uint32_t g = 0; g < count; ++g)
+    if (found[g] && (best == count || found[g]->width < found[best]->width)) best = g;
+  if (best == count) {
+    std::fprintf(stderr, "%s: no stroke or gap in any glyph\n", path.c_str());
+    return 1;
+  }
+  uint32_t codepoint = 0;
+  for (uint32_t c = 1; c <= 0x10FFFF && !codepoint; ++c)
+    if (font.glyphForCodepoint(c) == best) codepoint = c;
+  const MinFeature& f = *found[best];
+  std::printf("%.2f\n", font.unitsPerEm() / f.width);
+  std::fprintf(stderr, "%s: %s of %.2f/%u em in glyph %u (U+%04X) at %.0f,%.0f; %u glyphs, %u unreadable\n",
+               path.c_str(), f.gap ? "gap" : "stroke", f.width, unsigned(font.unitsPerEm()), best, codepoint,
+               f.x, f.y, count, unreadable.load());
+  return 0;
+}
+
 int main(int argc, char** argv) {
+  if (argc > 2 && (std::string(argv[1]) == "--exact" || std::string(argv[1]) == "--exact-glyphs")) {
+    int failed = 0;
+    for (int i = 2; i < argc; i++) failed |= runExact(argv[i], std::string(argv[1]) == "--exact-glyphs");
+    return failed;
+  }
+
   if (argc > 1 && std::string(argv[1]) == "--dump-image") {
     if (argc < 5) {
       std::printf("Usage: %s --dump-image <out.bmp> <rasterEmPx> <font.otf> [text]\n", argv[0]);
