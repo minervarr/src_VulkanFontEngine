@@ -67,16 +67,19 @@ inline bool segOverlap(double ax0, double ay0, double ax1, double ay1, double bx
 // curve in m times fewer pieces multiplies the deviation of a piece by at most m^2.
 constexpr int kUnionCoarseStride = 8;
 
+// With `evenOdd` the edges returned bound the region of odd winding number instead (the SVG even-odd fill
+// rule), and the call returns true whether or not anything overlaps.
 // `segStarts[k]` = index of the first edge of the k-th line/curve/closing line (empty = no coarse filter).
 // `pad` = bound on how far a fine edge can be from the coarse chord that replaced it, in px.
 inline bool areaUnionEdges(const std::vector<AreaEdge>& in, const std::vector<uint32_t>& segStarts, float pad,
-                           std::vector<AreaEdge>& out) {
+                           std::vector<AreaEdge>& out, bool evenOdd = false) {
   using namespace area_union_detail;
   const size_t n = in.size();
   if (n < 3) return false;
 
   // ---- 1. coarse filter: can any two non-neighbouring pieces come within `pad` of each other? ----
-  if (!segStarts.empty()) {
+  // (Even-odd always sweeps: nested contours that never cross still need the inner one to become a hole.)
+  if (!segStarts.empty() && !evenOdd) {
     struct C { float x0, y0, x1, y1, lx, hx, ly, hy; uint32_t fa, fb; };   // fa..fb = the fine edges it stands for
     std::vector<C> cs;
     cs.reserve(n / kUnionCoarseStride + segStarts.size() + 4);
@@ -157,7 +160,7 @@ inline bool areaUnionEdges(const std::vector<AreaEdge>& in, const std::vector<ui
       active.push_back(ji);
     }
   }
-  if (!overlap) return false;
+  if (!overlap && !evenOdd) return false;
 
   // ---- slab sweep ----
   std::vector<E> es;
@@ -206,8 +209,10 @@ inline bool areaUnionEdges(const std::vector<AreaEdge>& in, const std::vector<ui
     for (const Ord& o : ord) {
       const int before = wind;
       wind += o.dir;
-      if (before == 0 && wind != 0) out.push_back({(float)o.xa, (float)ya, (float)o.xb, (float)yb});       // enters: down
-      else if (before != 0 && wind == 0) out.push_back({(float)o.xb, (float)yb, (float)o.xa, (float)ya});  // leaves: up
+      const bool was = evenOdd ? (before & 1) != 0 : before != 0;
+      const bool is = evenOdd ? (wind & 1) != 0 : wind != 0;
+      if (!was && is) out.push_back({(float)o.xa, (float)ya, (float)o.xb, (float)yb});       // enters: down
+      else if (was && !is) out.push_back({(float)o.xb, (float)yb, (float)o.xa, (float)ya});  // leaves: up
     }
   }
   return true;
