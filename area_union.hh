@@ -61,21 +61,33 @@ inline bool segOverlap(double ax0, double ay0, double ax1, double ay1, double bx
   crossY = ay0 + t * ry; hasY = true;
   return true;
 }
+inline bool joined(const AreaEdge& a, const AreaEdge& b) {
+  return (a.x1 == b.x0 && a.y1 == b.y0) || (b.x1 == a.x0 && b.y1 == a.y0);
+}
 }  // namespace area_union_detail
 
 // Coarse filter stride: every kUnionCoarseStride-th vertex of each curve's uniform flattening. Subdividing a
 // curve in m times fewer pieces multiplies the deviation of a piece by at most m^2.
 constexpr int kUnionCoarseStride = 8;
 
+// `work`, when given, bounds the effort (pairs examined); the call returns false with *work == 0 if it ran out.
 // With `evenOdd` the edges returned bound the region of odd winding number instead (the SVG even-odd fill
 // rule), and the call returns true whether or not anything overlaps.
 // `segStarts[k]` = index of the first edge of the k-th line/curve/closing line (empty = no coarse filter).
 // `pad` = bound on how far a fine edge can be from the coarse chord that replaced it, in px.
 inline bool areaUnionEdges(const std::vector<AreaEdge>& in, const std::vector<uint32_t>& segStarts, float pad,
-                           std::vector<AreaEdge>& out, bool evenOdd = false) {
+                           std::vector<AreaEdge>& out, bool evenOdd = false, size_t* work = nullptr) {
   using namespace area_union_detail;
   const size_t n = in.size();
   if (n < 3) return false;
+  // Optional budget: every pair looked at costs one. When it runs out the edges are left as they were.
+  size_t unbounded = ~size_t{0};
+  size_t& left = work ? *work : unbounded;
+  auto spend = [&](size_t k) {
+    if (left <= k) { left = 0; return false; }
+    left -= k;
+    return true;
+  };
 
   // ---- 1. coarse filter: can any two non-neighbouring pieces come within `pad` of each other? ----
   // (Even-odd always sweeps: nested contours that never cross still need the inner one to become a hole.)
@@ -103,18 +115,23 @@ inline bool areaUnionEdges(const std::vector<AreaEdge>& in, const std::vector<ui
       const C& A = cs[byX[ii]];
       for (size_t jj = ii + 1; jj < byX.size() && cs[byX[jj]].lx <= A.hx; ++jj) {
         const C& B = cs[byX[jj]];
+        if (!spend(1)) return false;
         if (B.hy < A.ly || B.ly > A.hy) continue;
         // pieces that share an end point are neighbours: two straight pieces meeting at a point cannot cross
         const bool nb = (A.x1 == B.x0 && A.y1 == B.y0) || (B.x1 == A.x0 && B.y1 == A.y0) ||
                         (A.x0 == B.x0 && A.y0 == B.y0) || (A.x1 == B.x1 && A.y1 == B.y1);
-        if (nb) continue;
+        // (Unless both ends coincide: that is the same piece drawn twice, which is an overlap.)
+        const bool same = (A.x0 == B.x0 && A.y0 == B.y0 && A.x1 == B.x1 && A.y1 == B.y1) ||
+                          (A.x0 == B.x1 && A.y0 == B.y1 && A.x1 == B.x0 && A.y1 == B.y0);
+        if (nb && !same) continue;
         // the padded boxes touch: look at the real edges these pieces stand for (most pairs fall to a box test)
         for (uint32_t fi = A.fa; fi < A.fb && !candidate; ++fi) {
           const AreaEdge& e = in[fi];
+          if (!spend(B.fb - B.fa)) return false;
           const float ex0 = std::min(e.x0, e.x1), ex1 = std::max(e.x0, e.x1), ey0 = std::min(e.y0, e.y1), ey1 = std::max(e.y0, e.y1);
           for (uint32_t fj = B.fa; fj < B.fb; ++fj) {
-            if (fj + 1 == fi || fi + 1 == fj) continue;
             const AreaEdge& g = in[fj];
+            if ((fj + 1 == fi || fi + 1 == fj) && joined(e, g)) continue;
             if (std::max(g.x0, g.x1) < ex0 || std::min(g.x0, g.x1) > ex1 || std::max(g.y0, g.y1) < ey0 || std::min(g.y0, g.y1) > ey1) continue;
             double cy; bool hasY;
             if (segOverlap(e.x0, e.y0, e.x1, e.y1, g.x0, g.y0, g.x1, g.y1, cy, hasY)) { candidate = true; break; }
@@ -149,9 +166,11 @@ inline bool areaUnionEdges(const std::vector<AreaEdge>& in, const std::vector<ui
       size_t w = 0;
       for (uint32_t ai : active) if (ss[ai].hi >= j.lo - 1e-12) active[w++] = ai;
       active.resize(w);
+      if (!spend(active.size() + 1)) return false;
       for (uint32_t ai : active) {
-        // edges neighbouring in the array share only an end point
-        if (ai + 1 == ji || ji + 1 == ai) continue;
+        // consecutive edges of a contour share only an end point (consecutive in the array is not enough: two
+        // contours may meet there, or an edge between them may have been left out)
+        if ((ai + 1 == ji || ji + 1 == ai) && joined(in[ai], in[ji])) continue;
         const S& i = ss[ai];
         if (std::max(i.x0, i.x1) < std::min(j.x0, j.x1) || std::max(j.x0, j.x1) < std::min(i.x0, i.x1)) continue;
         double cy; bool hasY;
@@ -197,6 +216,7 @@ inline bool areaUnionEdges(const std::vector<AreaEdge>& in, const std::vector<ui
     size_t w = 0;
     for (uint32_t ai : active) if (es[ai].y1 > ya + 1e-12) active[w++] = ai;
     active.resize(w);
+    if (!spend(active.size() + 1)) return false;
     const double ym = 0.5 * (ya + yb);
     ord.clear();
     for (uint32_t ai : active) {
